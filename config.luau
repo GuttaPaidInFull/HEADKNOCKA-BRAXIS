@@ -1,0 +1,43 @@
+-- Braxis for Euphoric RP on FasterMP. `restart HEADKNOCKA-BRAXIS` after a change.
+
+Config = {
+	theme = "crimson", -- the panel's look until a staff member picks one: "crimson", "command" or "mono"
+	maxPlayers = 100, -- shown on the Overview only (server.toml max_players)
+
+	warnings = { limit = 3, days = 7 }, -- this many warnings in this many days kicks them
+	durations = { 1, 6, 24, 72, 168, 720 }, -- ban lengths offered, in hours (Permanent too for who may)
+
+	keep = { logs = 500, seen = 500, notes = 50, warnings = 50 },
+
+	-- Resources the panel never stops (restart still works).
+	protected = { "HEADKNOCKA-BRAXIS", "xel_core", "xel_character", "xel_chat", "xel_id", "chat", "voice" },
+
+	-- What each XEL staff group may do in the panel. A group has everything of the groups before it.
+	-- The server's own admins (admins.txt) and the group "owner" have all of it. A permission can also be
+	-- given one by one in xel_core/config/permissions.luau as "braxis.<name>" (e.g. "braxis.bans.perm").
+	ranks = {
+		helper = {
+			"panel", "players.view", "players.teleport", "players.revive", "players.message", "players.notes",
+			"players.warn", "logs.view", "tools.teleport", "reports.handle",
+		},
+		mod = {
+			"players.freeze", "players.slap", "players.kick", "bans.view", "bans.temp", "bans.offline",
+			"esx.view", "tools.noclip", "tools.godmode", "tools.vehicles", "server.announce", "server.cleanup",
+		},
+		admin = {
+			"bans.perm", "bans.edit", "bans.remove", "esx.money", "esx.items", "esx.job", "players.identifiers",
+			"server.world", "server.bringall", "server.resources", "audit.view", "access.manage",
+		},
+	},
+	order = { "helper", "mod", "admin" }, -- the groups above, lowest first
+
+	-- The city's owners: each gets XEL's owner group and FasterMP server admin (admins.txt)
+	-- every time they join. Their identifiers are on the Players page (Identifiers):
+	-- "fluxer:123456789012345678" or "license:<key>".
+	owners = {},
+
+	-- XEL groups that also make someone a FasterMP server admin (F9's tools, FasterMP's admin
+	-- commands, everything in Braxis). Given when the group is set and when they join.
+	-- Server admin can run code on the server (F9 > code): keep this to the people you trust most.
+	serverAdminGroups = { "owner" },
+}

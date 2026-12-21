@@ -1,0 +1,15 @@
+description = "Braxis: the HEADKNOCKA staff panel for FasterMP servers running XEL 1.0. /ssm, /admin, /braxis or Home"
+version = "1.2.0"
+server_scripts = ["xel.luau", "config.luau", "server.luau"]
+client_scripts = ["client.luau"]
+ui_page = "html/index.html"
+files = [
+    "html/index.html",
+    "html/style.css",
+    "html/icons.js",
+    "html/brand.js",
+    "html/app.js",
+    "html/fonts/Inter.woff2",
+    "html/fonts/SpaceGrotesk.woff2",
+    "html/fonts/RobotoMono.woff2",
+]
