@@ -15,7 +15,7 @@ Free and open source (AGPL-3.0). Made by HEADKNOCKA Scripts for Euphoric RP.
 
 - A FasterMP server. Nothing in FasterMP itself is changed: Braxis only uses FasterMP's documented script API.
 - Optional: XEL 1.0. Without it Braxis runs standalone (below).
-- Optional: [HEADKNOCKA-REPORTS](https://github.com/GuttaPaidInFull/HEADKNOCKA-REPORTS) for the Reports tab.
+- Optional: [HEADKNOCKA-REPORTS](https://github.com/GuttaPaidInFull/HEADKNOCKA-REPORTS). Braxis has its own reports; with HEADKNOCKA-REPORTS it uses that one instead.
 
 ## Install
 
@@ -41,6 +41,20 @@ put under Braxis there without touching the rest.
 | Money, items, jobs, Economy page | yes | off |
 | Spawn and delete cars | yes | off (repair works) |
 
+## Reports
+
+Braxis has its own reports, no other resource needed:
+
+- Players type `/report` for a small menu: pick what it's about, write what happened, see their reports and staff's answers, answer back. `/report <text>` sends one straight away.
+- Staff get a notice, and handle them on the **Reports** tab: Active, Solved, All; take it, solve it, answer in the chat; go to, bring, heal or revive the player, or open their player page.
+- Settings in `config.luau` under `reports` (command, categories, cooldown, limits). `command = false` turns `/report` off.
+
+With [HEADKNOCKA-REPORTS](https://github.com/GuttaPaidInFull/HEADKNOCKA-REPORTS) running, Braxis supports it instead of its own: `/report` opens HEADKNOCKA-REPORTS's menu, and the Reports tab lists and answers its reports, with a button for its full staff menu (tags, timeline, players nearby, staff chat, stats). `useHeadknockaReports = false` keeps Braxis's own.
+
+| Reports tab | Players' /report |
+|---|---|
+| ![Reports tab](docs/reports.png) | ![Report menu](docs/report-menu.png) |
+
 ## For other resources
 
 Add your own buttons to a player's page (shown under "More", for staff with the permission you name):
@@ -59,7 +73,7 @@ and `call("HEADKNOCKA-BRAXIS", "run", src, "players.heal", { target = id })` run
 `src`, with the same checks and log.
 
 ## Pages
-- **Reports:** with HEADKNOCKA-REPORTS: the open reports, claimed, answered and closed in game.
+- **Reports:** players' reports (Braxis's own, or HEADKNOCKA-REPORTS's): take, answer, solve, go to, bring, heal, revive.
 - **Overview:** players online (with a 24-hour chart), warnings today, active bans, uptime, staff online, recent staff actions.
 - **Players:** everyone online. Each player has:
   - Moderate: message, warn, freeze, slap, kick, ban.
@@ -70,7 +84,7 @@ and `call("HEADKNOCKA-BRAXIS", "run", src, "players.heal", { target = id })` run
 - **Bans:** search, show expired, edit, unban, ban someone offline (players seen recently).
 - **Economy:** XEL's money journal for one online player, by account.
 - **Tools:** noclip, god mode, to waypoint, to coords, back, copy coords, revive me, spawn/repair/delete a car, clear cars around you, announcement.
-- **Server:** running resources (restart, stop, start again), the world (time, weather, traffic, people on foot), bring everyone.
+- **Server:** resources (restart, stop, start again; FasterMP lists only those with commands, type any other name), the world (time, weather, traffic, people on foot), bring everyone.
 - **Logs:** every staff action, searchable.
 - **Access:** give staff groups (XEL's, or Braxis's own standalone); what each group can do.
 

@@ -179,6 +179,32 @@ RegisterNUICallback("tool", function(data, cb)
 	end)
 end)
 
+-- Players: Braxis's own report menu (/report).
+local pmenu = false
+net.on("braxis:pmenu", function(d)
+	pmenu = true
+	send("pmenu", d)
+	focus(true)
+end)
+net.on("braxis:pmine", function(list)
+	send("pmine", list)
+end)
+RegisterNUICallback("p", function(data, cb)
+	if type(data) ~= "table" or type(data.op) ~= "string" then
+		return cb({ ok = false, message = "Bad request." })
+	end
+	nextId = nextId + 1
+	waiting[nextId] = cb
+	net.emit("braxis:p", nextId, data.op, data.args or {})
+end)
+RegisterNUICallback("pclose", function(_, cb)
+	pmenu = false
+	if not isOpen then
+		focus(false)
+	end
+	cb({ ok = true })
+end)
+
 RegisterNUICallback("close", function(_, cb)
 	isOpen = false
 	focus(false)

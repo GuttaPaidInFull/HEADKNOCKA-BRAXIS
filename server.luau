@@ -325,6 +325,7 @@ end
 ---------------------------------------------------------------------------
 local H = {}
 local extraFor -- other resources' player buttons (set below, with addPlayerAction)
+local repCounts -- open reports, Braxis's own or HEADKNOCKA-REPORTS's (set below)
 local function register(name, perm, fn)
 	H[name] = { perm = perm, fn = fn }
 end
@@ -340,14 +341,334 @@ local function needTarget(src, args, sameRankOk)
 	return t
 end
 
--- Reports: HEADKNOCKA-REPORTS's staff view, from the panel's Reports tab.
+---------------------------------------------------------------------------
+-- Reports. Braxis has its own: /report for players, the Reports tab for staff.
+-- With HEADKNOCKA-REPORTS running, the tab shows its reports instead (same list, chat and states)
+-- and /report opens its menu: Braxis supports it but doesn't need it.
+---------------------------------------------------------------------------
+local RC = Config.reports or {}
+local reports = store.get("reports") or {} -- Braxis's own: list, oldest first
+local nextReport = store.get("nextReport") or (#reports + 1)
+local lastReport = {} -- src -> os.time
+
+local function extReports()
+	if RC.useHeadknockaReports == false then
+		return false
+	end
+	local _, why = call("HEADKNOCKA-REPORTS", "__braxis_probe")
+	return type(why) == "string" and string.find(why, "provides no", 1, true) ~= nil
+end
+
+local function saveReports()
+	while #reports > (RC.keep or 300) do
+		local drop = 1
+		for i, r in ipairs(reports) do
+			if r.state == "solved" then
+				drop = i
+				break
+			end
+		end
+		table.remove(reports, drop)
+	end
+	store.set("reports", reports)
+	store.set("nextReport", nextReport)
+end
+
+local function findReport(id)
+	id = tonumber(id)
+	for _, r in ipairs(reports) do
+		if r.id == id then
+			return r
+		end
+	end
+	return nil
+end
+
+local function onlineKey(key)
+	if not key then
+		return nil
+	end
+	for _, p in ipairs(online()) do
+		if keyOf(p.id) == key then
+			return p.id
+		end
+	end
+	return nil
+end
+
+local function cleanText(text, max)
+	if type(text) ~= "string" then
+		return ""
+	end
+	text = text:gsub("[%c]", " "):gsub("%s+", " ")
+	text = text:match("^%s*(.-)%s*$") or ""
+	return text:sub(1, max or 600)
+end
+
+local function repSummary(r)
+	return {
+		id = r.id, at = r.at, title = r.title, state = r.state, msgs = #r.msgs,
+		by = { name = r.by.name, online = onlineKey(r.by.key) }, staff = r.staff and r.staff.name or nil,
+	}
+end
+
+local function repDetail(r)
+	local v = repSummary(r)
+	v.chat = r.msgs
+	v.solvedBy = r.solvedBy
+	return v
+end
+
+-- The reports in Braxis's shape, from whichever side keeps them.
+repCounts = function()
+	if extReports() then
+		local c = call("HEADKNOCKA-REPORTS", "counts")
+		return type(c) == "table" and { open = c.new or c.open or 0, claimed = c.progress or c.claimed or 0, ext = true } or nil
+	end
+	local n, p = 0, 0
+	for _, r in ipairs(reports) do
+		if r.state == "new" then
+			n += 1
+		elseif r.state == "progress" then
+			p += 1
+		end
+	end
+	return { open = n, claimed = p }
+end
+
+local function staffWithReports()
+	local out = {}
+	for _, p in ipairs(online()) do
+		if may(p.id, "reports.handle") then
+			table.insert(out, p.id)
+		end
+	end
+	return out
+end
+
+local function pushMine(src)
+	if not src then
+		return
+	end
+	local key = keyOf(src)
+	local mine = {}
+	for i = #reports, 1, -1 do
+		local r = reports[i]
+		if r.by.key == key then
+			table.insert(mine, repDetail(r))
+			if #mine >= 10 then
+				break
+			end
+		end
+	end
+	net.emit(src, "braxis:pmine", mine)
+end
+
+register("reports.list", "reports.handle", function(src, args)
+	local filter = args.filter or "active"
+	if extReports() then
+		local list = call("HEADKNOCKA-REPORTS", "list", filter == "solved" and "solved" or filter == "all" and "all" or "active")
+		local out = {}
+		for _, r in pairs(type(list) == "table" and list or {}) do
+			table.insert(out, {
+				id = r.id, at = r.at, title = r.title, state = r.state, msgs = r.msgs, by = r.by,
+				staff = type(r.staff) == "table" and table.concat(r.staff, ", ") or nil,
+			})
+		end
+		table.sort(out, function(a, b) return a.id > b.id end)
+		return true, nil, { list = out, ext = true }
+	end
+	local out = {}
+	for i = #reports, 1, -1 do
+		local r = reports[i]
+		if filter == "all" or (filter == "solved") == (r.state == "solved") then
+			table.insert(out, repSummary(r))
+		end
+	end
+	return true, nil, { list = out }
+end)
+
+register("reports.detail", "reports.handle", function(src, args)
+	if extReports() then
+		local d = call("HEADKNOCKA-REPORTS", "detail", tonumber(args.id))
+		if type(d) ~= "table" then
+			return false, "No such report."
+		end
+		d.staff = type(d.staff) == "table" and table.concat(d.staff, ", ") or nil
+		d.ext = true
+		return true, nil, d
+	end
+	local r = findReport(args.id)
+	if not r then
+		return false, "No such report."
+	end
+	return true, nil, repDetail(r)
+end)
+
+register("reports.reply", "reports.handle", function(src, args)
+	local text = cleanText(args.text, RC.maxText)
+	if text == "" then
+		return false, "Write something first."
+	end
+	if extReports() then
+		local ok, why = call("HEADKNOCKA-REPORTS", "staffDo", src, "msg", { id = tonumber(args.id), text = text })
+		return ok == true, why
+	end
+	local r = findReport(args.id)
+	if not r or r.state == "solved" then
+		return false, "That report is solved."
+	end
+	table.insert(r.msgs, { from = "staff", name = nameOf(src), text = text, at = os.time() })
+	if r.state == "new" then
+		r.state = "progress"
+		r.staff = { name = nameOf(src), key = keyOf(src) }
+	end
+	saveReports()
+	local who = onlineKey(r.by.key)
+	if who then
+		notice(who, "Staff answered your report #" .. r.id .. ": /" .. (RC.command or "report") .. " to read it.")
+		pushMine(who)
+	end
+	return true
+end)
+
+register("reports.state", "reports.handle", function(src, args)
+	local state = args.state
+	if state ~= "new" and state ~= "progress" and state ~= "solved" then
+		return false, "Unknown state."
+	end
+	if extReports() then
+		local ok, why = call("HEADKNOCKA-REPORTS", "staffDo", src, "state", { id = tonumber(args.id), state = state })
+		return ok == true, why
+	end
+	local r = findReport(args.id)
+	if not r then
+		return false, "No such report."
+	end
+	r.state = state
+	if state ~= "new" then
+		r.staff = r.staff or { name = nameOf(src), key = keyOf(src) }
+	end
+	if state == "solved" then
+		r.solvedBy, r.solvedAt = nameOf(src), os.time()
+		table.insert(r.msgs, { from = "system", name = "System", text = "Solved by " .. nameOf(src) .. ".", at = os.time() })
+	end
+	saveReports()
+	log(src, state == "solved" and "solved report" or "set report", "#" .. r.id, state ~= "solved" and state or nil)
+	local who = onlineKey(r.by.key)
+	if who then
+		if state == "solved" then
+			notice(who, "Your report #" .. r.id .. " was solved.")
+		end
+		pushMine(who)
+	end
+	return true
+end)
+
+-- With HEADKNOCKA-REPORTS: its own full menu (tags, timeline, players nearby, staff chat ...).
 register("reports.open", "reports.handle", function(src)
-	local ok = pcall(call, "HEADKNOCKA-REPORTS", "open", src, "staff")
-	if not ok then
+	if not extReports() then
 		return false, "HEADKNOCKA-REPORTS isn't running on this server."
 	end
-	return true, nil, { close = true } -- the panel steps aside for the report view
+	pcall(call, "HEADKNOCKA-REPORTS", "open", src, "staff")
+	return true, nil, { close = true }
 end)
+
+-- Players: Braxis's own report menu (when HEADKNOCKA-REPORTS isn't there).
+local P = {}
+P.create = function(src, a)
+	local now = os.time()
+	if lastReport[src] and now - lastReport[src] < (RC.cooldown or 60) then
+		return false, "Wait " .. ((RC.cooldown or 60) - (now - lastReport[src])) .. " s before sending another report."
+	end
+	local key = keyOf(src)
+	local open = 0
+	for _, r in ipairs(reports) do
+		if r.by.key == key and r.state ~= "solved" then
+			open += 1
+		end
+	end
+	if open >= (RC.maxOpen or 3) then
+		return false, "You have " .. open .. " open reports already: wait for staff to answer them."
+	end
+	local title = "Report"
+	for _, c in ipairs(RC.categories or {}) do
+		if c == a.cat then
+			title = c
+		end
+	end
+	local text = cleanText(a.text, RC.maxText)
+	if #text < (RC.minText or 5) then
+		return false, "Tell staff a little more: at least " .. (RC.minText or 5) .. " characters."
+	end
+	local p = plat(src)
+	local r = {
+		id = nextReport, at = now, title = title, state = "new",
+		by = { name = nameOf(src), key = key }, msgs = { { from = "player", name = nameOf(src), text = text, at = now } },
+		pos = p and p.pos and { x = p.pos.x, y = p.pos.y, z = p.pos.z } or nil,
+	}
+	nextReport += 1
+	lastReport[src] = now
+	table.insert(reports, r)
+	saveReports()
+	for _, id in ipairs(staffWithReports()) do
+		notice(id, "New report #" .. r.id .. " from " .. r.by.name .. ": " .. text:sub(1, 80))
+		net.emit(id, "braxis:nui", { action = "badge", data = { reports = repCounts() } })
+	end
+	return true, "Report #" .. r.id .. " sent. Staff will look at it soon."
+end
+P.reply = function(src, a)
+	local r = findReport(a.id)
+	if not r or r.by.key ~= keyOf(src) then
+		return false, "No such report."
+	end
+	if r.state == "solved" then
+		return false, "That report is solved: make a new one."
+	end
+	local text = cleanText(a.text, RC.maxText)
+	if text == "" then
+		return false, "Write something first."
+	end
+	table.insert(r.msgs, { from = "player", name = nameOf(src), text = text, at = os.time() })
+	saveReports()
+	local staff = r.staff and onlineKey(r.staff.key)
+	if staff then
+		notice(staff, r.by.name .. " answered in report #" .. r.id .. ".")
+	end
+	return true
+end
+
+net.limit("braxis:p", 10, 5000)
+net.on("braxis:p", function(src, rid, op, a)
+	if type(rid) ~= "number" or type(op) ~= "string" or not P[op] then
+		return
+	end
+	local ok, okv, message = pcall(P[op], src, type(a) == "table" and a or {})
+	if not ok then
+		print("[braxis] report " .. op .. " failed: " .. tostring(okv))
+		okv, message = false, "Something went wrong. It's in the server log."
+	end
+	net.emit(src, "braxis:reply", rid, { ok = okv == true, message = message })
+	pushMine(src)
+end)
+
+if RC.command ~= false then
+	register_command(RC.command or "report", function(src, args)
+		if src == 0 then
+			return
+		end
+		if extReports() then
+			return pcall(call, "HEADKNOCKA-REPORTS", "open", src, "player")
+		end
+		local text = table.concat(args or {}, " ")
+		if #text >= (RC.minText or 5) then
+			local ok, why = P.create(src, { cat = "Other", text = text })
+			return notice(src, why or (ok and "Sent." or "Not sent."))
+		end
+		net.emit(src, "braxis:pmenu", { cats = RC.categories or { "Player", "Bug", "Help", "Other" } })
+		pushMine(src)
+	end, { help = "Report a player, a bug, or ask staff for help", usage = "/" .. (RC.command or "report") .. " [text]" })
+end
 
 -- Overview
 register("dash", "panel", function(src)
@@ -917,13 +1238,24 @@ local function protected(name)
 end
 
 register("server.resources", "server.resources", function()
+	-- FasterMP's script API has no list of resources: the ones with commands (commands()), Braxis and
+	-- Config.watchResources are listed. Any other name can be typed on the page to start or restart it.
 	local out, running = {}, {}
-	local count = GetNumResources() or 0
-	for i = 0, count - 1 do
-		local name = GetResourceByFindIndex(i)
-		if name then
+	local function add(name)
+		if type(name) == "string" and name ~= "" and not running[name] and not stoppedHere[name] then
 			running[name] = true
 			table.insert(out, { name = name, state = "started", protected = protected(name) })
+		end
+	end
+	add(resource)
+	local ok, list = pcall(commands)
+	for _, c in ipairs(ok and type(list) == "table" and list or {}) do
+		add(c.resource)
+	end
+	for _, name in ipairs(Config.watchResources or {}) do
+		local _, why = call(name, "__braxis_probe")
+		if type(why) == "string" and string.find(why, "provides no", 1, true) then
+			add(name)
 		end
 	end
 	for name in pairs(stoppedHere) do
@@ -1212,10 +1544,7 @@ local function openFor(src)
 		me = { id = src, name = nameOf(src), rank = rankLabel(src) or "Staff" },
 		perms = permsOf(src), theme = Config.theme, serverName = Config.serverName, framework = FW.name(), durations = Config.durations,
 		warnLimit = Config.warnings.limit, radii = { 25, 50, 100, 250, 500 },
-		reports = (function()
-			local ok, c = pcall(call, "HEADKNOCKA-REPORTS", "counts")
-			return ok and type(c) == "table" and c or nil
-		end)(),
+		reports = repCounts(),
 	})
 	return true
 end

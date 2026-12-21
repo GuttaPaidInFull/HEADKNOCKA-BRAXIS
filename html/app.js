@@ -191,12 +191,76 @@ function playerSeries(samples) {
   (samples || []).forEach(x => { const h = Math.floor((now - x.t) / 3600); if (h >= 0 && h < 24) b[23 - h] = Math.max(b[23 - h] || 0, x.n); });
   let last = 0; return b.map(v => (v == null ? last : (last = v)));
 }
-// Reports live in HEADKNOCKA-REPORTS: this tab hands over to its staff view.
+// ── REPORTS ──
+// Braxis's own reports, or HEADKNOCKA-REPORTS's when it runs (the same list, chat and states here,
+// plus a button for its full menu).
+const RSTATE = { new: ['New', 'warn'], progress: ['In progress', 'blue'], solved: ['Solved', 'ok'] };
+const rpill = st => `<span class="pill ${(RSTATE[st] || ['', ''])[1]}">${(RSTATE[st] || [st])[0]}</span>`;
 VIEWS.reports = async page => {
-  const r = await call('reports.open', {});
-  if (r && r.ok) { S.tab = 'dash'; return; }
-  page.innerHTML = `<div class="empty"><i class="fa-solid fa-flag"></i>${esc((r && r.message) || 'HEADKNOCKA-REPORTS isn\'t running on this server.')}</div>`;
+  S.rep = S.rep || { filter: 'active', sel: null, draft: '' };
+  const R = S.rep;
+  page.innerHTML = `<div class="row"><div class="chips">${[['active', 'Active'], ['solved', 'Solved'], ['all', 'All']].map(([k, l]) => `<button class="chip ${R.filter === k ? 'on' : ''}" data-rf="${k}">${l}</button>`).join('')}</div>
+    <div class="spacer"></div><span class="muted" id="rsrc"></span><button class="btn sm hidden" id="rfull"><i class="fa-solid fa-up-right-from-square"></i>Open the full report menu</button></div>
+    <div class="rgrid"><div class="list rlist" id="rlist"></div><div class="card rdet" id="rdet"></div></div>`;
+  $$('[data-rf]', page).forEach(b => b.onclick = () => { R.filter = b.dataset.rf; R.sel = null; go('reports'); });
+  $('#rfull', page).onclick = () => run(call('reports.open'), false);
+  const loadDetail = async () => {
+    const box = $('#rdet', page); if (!box) return;
+    if (!R.sel) { box.innerHTML = '<div class="empty"><i class="fa-solid fa-flag"></i>Pick a report</div>'; return; }
+    const r = await call('reports.detail', { id: R.sel });
+    if (!r.ok) { box.innerHTML = `<div class="empty">${esc(r.message || 'Gone.')}</div>`; return; }
+    const d = r.data; const by = d.by || {}; const T = by.online ? { target: by.online } : null;
+    const solved = d.state === 'solved';
+    box.innerHTML = `<div class="rhead"><div style="min-width:0;flex:1"><div class="muted mono">#${d.id} · ${ago(d.at)}</div><h3 class="clip">${esc(d.title)}</h3></div>${rpill(d.state)}</div>
+      <div class="row" style="margin:10px 0"><span class="dotx ${by.online ? 'on' : ''}"></span><b>${esc(by.name || '?')}</b><span class="muted">${by.online ? '#' + by.online : 'offline'}</span>${d.staff ? `<span class="muted">· ${esc(d.staff)}</span>` : ''}</div>
+      <div class="acts" style="margin-bottom:10px">
+        ${['new', 'progress', 'solved'].filter(st => st !== d.state).map(st => `<button class="act" data-rs="${st}"><i class="fa-solid ${st === 'solved' ? 'fa-circle-check' : st === 'progress' ? 'fa-hand' : 'fa-rotate-left'}"></i>${st === 'progress' ? 'Take it' : st === 'solved' ? 'Solve' : 'Back to new'}</button>`).join('')}
+        ${T ? `${can('players.teleport') ? '<button class="act" data-ra="players.goto"><i class="fa-solid fa-person-walking-arrow-right"></i>Go to</button><button class="act" data-ra="players.bring"><i class="fa-solid fa-person-walking-arrow-loop-left"></i>Bring</button>' : ''}${can('players.revive') ? '<button class="act" data-ra="players.heal"><i class="fa-solid fa-bandage"></i>Heal</button><button class="act" data-ra="players.revive"><i class="fa-solid fa-heart-pulse"></i>Revive</button>' : ''}${can('players.view') ? '<button class="act" data-rp><i class="fa-solid fa-user"></i>Player page</button>' : ''}` : ''}
+      </div>
+      <div class="rchat" id="rchat">${(d.chat || []).filter(m => !m.hidden).map(m => m.from === 'system' ? `<div class="rsys">${esc(m.text)}</div>` : `<div class="rmsg ${m.from === 'staff' ? 'st' : ''}"><small>${esc(m.name)} · ${ago(m.at)}</small>${esc(m.text)}</div>`).join('') || '<div class="empty">No messages</div>'}</div>
+      ${solved ? '' : `<div class="row" style="margin-top:10px"><input class="input" id="rmsg" style="flex:1" placeholder="Answer ${esc(by.name || 'them')}" value="${esc(R.draft)}"><button class="btn primary" id="rsend"><i class="fa-solid fa-paper-plane"></i>Send</button></div>`}`;
+    const c = $('#rchat', box); c.scrollTop = c.scrollHeight;
+    $$('[data-rs]', box).forEach(b => b.onclick = async () => { const x = await run(call('reports.state', { id: d.id, state: b.dataset.rs }), false); if (x.ok) go('reports'); });
+    $$('[data-ra]', box).forEach(b => b.onclick = () => run(call(b.dataset.ra, T)));
+    const pp = $('[data-rp]', box); if (pp) pp.onclick = () => { S.tab = 'players'; go('players').then(() => openPlayer(by.online)); };
+    const inp = $('#rmsg', box);
+    const send = async () => { const t = inp.value.trim(); if (!t) return; const x = await run(call('reports.reply', { id: d.id, text: t }), false); if (x.ok) { R.draft = ''; loadDetail(); } };
+    if (inp) { inp.oninput = () => { R.draft = inp.value; }; inp.onkeydown = e => { if (e.key === 'Enter') send(); }; $('#rsend', box).onclick = send; }
+  };
+  const r = await call('reports.list', { filter: R.filter });
+  const list = (r.data && r.data.list) || [];
+  if (r.data && r.data.ext) { $('#rsrc', page).textContent = 'From HEADKNOCKA-REPORTS'; $('#rfull', page).classList.remove('hidden'); }
+  if (!R.sel && list.length) R.sel = list[0].id;
+  $('#rlist', page).innerHTML = list.length ? list.map(x => `<div class="item rit ${R.sel === x.id ? 'on' : ''}" data-rid="${x.id}"><div class="main-t"><b class="clip">#${x.id} · ${esc(x.title)}</b><small>${esc((x.by && x.by.name) || '?')} · ${ago(x.at)} · ${x.msgs || 0} msg${x.staff ? ' · ' + esc(x.staff) : ''}</small></div>${rpill(x.state)}</div>`).join('') : `<div class="empty" style="padding-top:60px"><i class="fa-solid fa-circle-check"></i>Nothing here</div>`;
+  $$('[data-rid]', page).forEach(el => el.onclick = () => { R.sel = +el.dataset.rid; R.draft = ''; $$('[data-rid]', page).forEach(x => x.classList.toggle('on', x === el)); loadDetail(); });
+  loadDetail();
 };
+
+// ── PLAYERS' REPORT MENU (/report, Braxis's own) ──
+const PM = { open: false, cats: [], mine: [], cat: null, text: '', sel: null, reply: '' };
+function pmDraw() {
+  const box = $('#pmenu'); if (!box) return;
+  if (!PM.open) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const r = PM.mine.find(x => x.id === PM.sel);
+  box.innerHTML = `<div class="pm"><div class="pmh">${BRAXIS_MARK(30)}<div><b>Reports</b><small>Tell staff what's going on</small></div><div class="spacer"></div><button class="iconbtn" id="pmx"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="pmb"><div class="pmc">
+      <h4>New report</h4><div class="chips">${PM.cats.map(c => `<button class="chip ${PM.cat === c ? 'on' : ''}" data-pc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <textarea class="input" id="pmt" rows="5" placeholder="What happened, where and who. Where you stand is sent with it.">${esc(PM.text)}</textarea>
+      <button class="btn primary" id="pms"><i class="fa-solid fa-paper-plane"></i>Send report</button>
+      <h4 style="margin-top:14px">My reports</h4><div class="list">${PM.mine.map(x => `<div class="item rit ${PM.sel === x.id ? 'on' : ''}" data-pr="${x.id}"><div class="main-t"><b class="clip">#${x.id} · ${esc(x.title)}</b><small>${ago(x.at)}${x.staff ? ' · ' + esc(x.staff) : ''}</small></div>${rpill(x.state)}</div>`).join('') || '<div class="muted">None yet</div>'}</div>
+    </div><div class="pmc">${r ? `<h4>#${r.id} · ${esc(r.title)}</h4><div class="rchat" id="pmchat">${(r.chat || []).map(m => m.from === 'system' ? `<div class="rsys">${esc(m.text)}</div>` : `<div class="rmsg ${m.from === 'staff' ? 'st' : ''}"><small>${esc(m.name)} · ${ago(m.at)}</small>${esc(m.text)}</div>`).join('')}</div>
+      ${r.state === 'solved' ? '<div class="muted">Solved. Make a new report if you need more help.</div>' : `<div class="row"><input class="input" id="pmr" style="flex:1" placeholder="Add something for staff" value="${esc(PM.reply)}"><button class="btn" id="pmrs">Send</button></div>`}` : '<div class="empty"><i class="fa-solid fa-flag"></i>Your reports and staff answers show here</div>'}</div></div></div>`;
+  $('#pmx').onclick = pmClose;
+  $$('[data-pc]', box).forEach(b => b.onclick = () => { PM.cat = b.dataset.pc; pmDraw(); });
+  $$('[data-pr]', box).forEach(b => b.onclick = () => { PM.sel = +b.dataset.pr; pmDraw(); });
+  $('#pmt').oninput = e => { PM.text = e.target.value; };
+  $('#pms').onclick = async () => { const x = await post('p', { op: 'create', args: { cat: PM.cat, text: PM.text } }); toast(x.message || (x.ok ? 'Sent.' : 'Not sent.'), x.ok ? 'success' : 'error'); if (x.ok) { PM.text = ''; PM.sel = null; pmDraw(); } };
+  const rr = $('#pmr'); if (rr) { rr.oninput = e => { PM.reply = e.target.value; }; const send = async () => { const x = await post('p', { op: 'reply', args: { id: r.id, text: PM.reply } }); if (x.ok) PM.reply = ''; else toast(x.message || 'Not sent.', 'error'); }; rr.onkeydown = e => { if (e.key === 'Enter') send(); }; $('#pmrs').onclick = send; }
+  const c = $('#pmchat'); if (c) c.scrollTop = c.scrollHeight;
+}
+function pmClose() { PM.open = false; pmDraw(); post('pclose'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && PM.open && !S.open) pmClose(); });
 
 VIEWS.dash = async page => {
   const r = await call('dash');
@@ -456,7 +520,7 @@ VIEWS.server = async page => {
     const draw = () => {
       const q = $('#rq').value.toLowerCase();
       $('#rl').innerHTML = list.filter(x => (!q || x.name.toLowerCase().includes(q)) && (!stoppedOnly || x.state !== 'started')).slice(0, 250).map(x => `<div class="item"><span class="dot ${x.state === 'started' ? 'ok' : ''}"></span><div class="main-t"><b>${esc(x.name)}</b><small>${x.state === 'started' ? 'Running' : 'Stopped from the panel'}${x.protected ? ' · protected' : ''}</small></div>
-        ${x.state === 'started' ? `<button class="btn sm" data-ro="restart" data-n="${esc(x.name)}">Restart</button>${x.protected ? '' : `<button class="btn sm danger" data-ro="stop" data-n="${esc(x.name)}">Stop</button>`}` : `<button class="btn sm ok" data-ro="start" data-n="${esc(x.name)}">Start</button>`}</div>`).join('') || '<div class="empty">Nothing matches</div>';
+        ${x.state === 'started' ? `<button class="btn sm" data-ro="restart" data-n="${esc(x.name)}">Restart</button>${x.protected ? '' : `<button class="btn sm danger" data-ro="stop" data-n="${esc(x.name)}">Stop</button>`}` : `<button class="btn sm ok" data-ro="start" data-n="${esc(x.name)}">Start</button>`}</div>`).join('') + (($('#rq').value.trim() && !list.some(x => x.name.toLowerCase() === q)) ? `<div class="item"><span class="dot"></span><div class="main-t"><b>${esc($('#rq').value.trim())}</b><small>Not in the list: FasterMP lists only resources with commands</small></div><button class="btn sm" data-ro="restart" data-n="${esc($('#rq').value.trim())}">Restart</button><button class="btn sm ok" data-ro="start" data-n="${esc($('#rq').value.trim())}">Start</button></div>` : '') || '<div class="empty">Nothing matches</div>';
       $$('[data-ro]').forEach(b => b.onclick = () => {
         const op = b.dataset.ro, n = b.dataset.n;
         const doIt = async () => { const x = await run(call('server.resource', { name: n, op })); if (x.ok) { const it = list.find(i => i.name === n); if (it) it.state = op === 'stop' ? 'stopped' : 'started'; draw(); } };
@@ -612,6 +676,9 @@ window.addEventListener('message', e => {
     case 'warned': notice(m.data, 'warn'); break;
     case 'staffMessage': notice(m.data, 'msg'); break;
     case 'hint': hint(m.data); break;
+    case 'pmenu': PM.open = true; PM.cats = (m.data && m.data.cats) || []; if (!PM.cat) PM.cat = PM.cats[0]; pmDraw(); break;
+    case 'pmine': PM.mine = Array.isArray(m.data) ? m.data : Object.values(m.data || {}); if (PM.sel == null && PM.mine[0] && PM.mine[0].state !== 'solved') PM.sel = PM.mine[0].id; if (PM.open) { const f = document.activeElement && document.activeElement.id; pmDraw(); if (f) { const el = document.getElementById(f); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (x) {} } } } break;
+    case 'badge': if (m.data && m.data.reports) { S.badges.reports = (m.data.reports.open || 0) + (m.data.reports.claimed || 0); } break;
     case 'tools': S.tools = m.data || {}; if (S.open && S.tab === 'tools') $$('[data-toggle]').forEach(b => b.classList.toggle('on', !!S.tools[b.dataset.toggle])); break;
   }
 });

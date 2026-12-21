@@ -365,3 +365,29 @@ pre.out { white-space: pre-wrap; font-family: 'Roboto Mono', Consolas, monospace
 .sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--dim); transition: transform .15s, background .15s; }
 .sw.on { background: var(--ac); } .sw.on::after { transform: translateX(14px); background: #fff; }
 .sw[disabled] { pointer-events: none; opacity: .6; }
+
+/* Reports (the tab, and players' /report menu) */
+.rgrid { display: grid; grid-template-columns: 380px 1fr; gap: 12px; margin-top: 12px; height: calc(100% - 50px); min-height: 0; }
+.rlist { overflow: auto; min-height: 0; }
+.rit { cursor: pointer; }
+.rit.on { border-color: var(--ac-line); background: var(--ac-soft); }
+.rdet { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rhead { display: flex; align-items: flex-start; gap: 10px; }
+.rhead h3 { font-size: 16px; margin-top: 3px; }
+.rchat { flex: 1; min-height: 120px; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); }
+.rmsg { align-self: flex-start; max-width: 80%; padding: 8px 11px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--line); user-select: text; overflow-wrap: anywhere; }
+.rmsg.st { align-self: flex-end; background: var(--ac-soft); border-color: var(--ac-line); }
+.rmsg small { display: block; color: var(--dim); font-size: 11px; margin-bottom: 2px; }
+.rsys { align-self: center; color: var(--dim); font-size: 12px; }
+.dotx { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); display: inline-block; }
+.dotx.on { background: var(--ok); }
+#pmenu { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .45); z-index: 40; }
+.pm { width: 920px; max-width: 94vw; height: 600px; max-height: 90vh; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 30px 90px rgba(0, 0, 0, .6); overflow: hidden; }
+.pmh { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.pmh b { display: block; font-family: 'Space Grotesk'; font-size: 17px; }
+.pmh small { color: var(--dim); }
+.pmb { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+.pmc { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; overflow: auto; min-height: 0; }
+.pmc + .pmc { border-left: 1px solid var(--line); }
+.pmc h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.pmc textarea { resize: none; }
