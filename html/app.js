@@ -1,4 +1,4 @@
-// Braxis · HEADKNOCKA staff panel for Euphoric RP on FasterMP (resource: HEADKNOCKA-BRAXIS, XEL 1.0)
+// Braxis · HEADKNOCKA staff panel for FasterMP (resource: HEADKNOCKA-BRAXIS, XEL 1.0)
 const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'HEADKNOCKA-BRAXIS';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -217,8 +217,8 @@ VIEWS.dash = async page => {
     </div>
     <div class="grid">
       <div class="card guard"><div class="ring">${ring(Math.max(.08, Math.min(1, (d.players || 0) / Math.max(1, d.maxPlayers || 1))))}${BRAXIS_MARK(58)}</div>
-        <b>Euphoric RP is live</b>
-        <small>FasterMP · XEL 1.0<br>${d.players || 0} in the city right now</small></div>
+        <b>${esc((S.data && S.data.serverName) || 'The city')} is live</b>
+        <small>FasterMP · ${esc((S.data && S.data.framework) || 'XEL 1.0')}<br>${d.players || 0} in the city right now</small></div>
       <div class="card updates"><div class="uhead"><i class="fa-solid fa-user-shield"></i>Staff online<span class="spacer"></span><span class="muted" style="font-size:12px">${staff.length}</span></div>${staff.map(s => `<div class="urow"><div class="ui" style="font-size:12px;font-weight:600">${s.id}</div><div class="ut">${esc(s.name)}</div><div class="uw">${esc(s.rank || '')}</div></div>`).join('') || '<div class="urow"><div class="ut muted">No staff online</div></div>'}</div>
     </div>
   </div>`;
@@ -339,6 +339,7 @@ async function openPlayer(id) {
       ${A('revive', 'fa-heart-pulse', 'Revive', 'players.revive')}${A('heal', 'fa-bandage', 'Heal', 'players.revive')}
       ${A('note', 'fa-note-sticky', 'Add note', 'players.notes')}
     </div></div>
+    ${(p.extra || []).length ? `<div class="group"><h4><i class="fa-solid fa-puzzle-piece"></i>More</h4><div class="acts">${p.extra.map(x => `<button class="act" data-x="${esc(x.key)}"><i class="fa-solid ${esc(x.icon)}"></i>${esc(x.label)}</button>`).join('')}</div></div>` : ''}
     ${p.esx ? `<div class="group"><h4><i class="fa-solid fa-id-card"></i>Character</h4><div class="acts">
       ${A('money', 'fa-sack-dollar', 'Money', 'esx.money')}${A('item', 'fa-box', 'Items', 'esx.items')}
       ${A('job', 'fa-briefcase', 'Set job', 'esx.job')}
@@ -348,6 +349,7 @@ async function openPlayer(id) {
   <div id="dt"></div>`;
   $$('[data-dt]', box).forEach(b => b.onclick = () => { S.detailTab = b.dataset.dt; $$('[data-dt]', box).forEach(x => x.classList.toggle('on', x === b)); drawDetailTab(); });
   $$('[data-a]', box).forEach(b => b.onclick = () => playerAction(b.dataset.a, p));
+  $$('[data-x]', box).forEach(b => b.onclick = async () => { const r = await run(call('players.extra', { key: b.dataset.x, target: p.id })); if (r.ok) openPlayer(p.id); });
   if (lock) $$('[data-a]', box).forEach(b => { if (!['goto', 'spectate', 'note', 'message', 'revive', 'heal', 'money', 'item'].includes(b.dataset.a)) b.disabled = true; });
   drawDetailTab();
 }
@@ -500,7 +502,7 @@ VIEWS.audit = async page => {
 };
 
 // ── ACCESS ──
-const PERM_LABELS = { 'panel': 'Open the panel', 'players.view': 'See players', 'players.teleport': 'Go to, bring, send back', 'players.revive': 'Revive and heal', 'players.message': 'Message players', 'players.notes': 'Staff notes', 'players.warn': 'Warn', 'logs.view': 'Staff log', 'tools.teleport': 'Teleport tools', 'players.freeze': 'Freeze', 'players.slap': 'Slap', 'players.kick': 'Kick', 'bans.view': 'See and give bans', 'bans.temp': 'Timed bans', 'bans.offline': 'Ban offline', 'esx.view': 'See money and items', 'tools.noclip': 'Noclip', 'tools.godmode': 'God mode', 'tools.vehicles': 'Spawn, fix, delete cars', 'server.announce': 'Announcements', 'server.cleanup': 'Clear cars', 'bans.perm': 'Permanent bans', 'bans.edit': 'Edit bans, clear warnings', 'bans.remove': 'Unban', 'esx.money': 'Change money', 'esx.items': 'Give and take items', 'esx.job': 'Set jobs', 'players.identifiers': 'See identifiers', 'server.world': 'Time, weather, traffic', 'server.bringall': 'Bring everyone', 'server.resources': 'Start, stop, restart resources', 'audit.view': 'Economy page', 'access.manage': 'Give staff groups' };
+const PERM_LABELS = { 'panel': 'Open the panel', 'players.view': 'See players', 'players.teleport': 'Go to, bring, send back', 'players.revive': 'Revive and heal', 'players.message': 'Message players', 'players.notes': 'Staff notes', 'players.warn': 'Warn', 'logs.view': 'Staff log', 'tools.teleport': 'Teleport tools', 'players.freeze': 'Freeze', 'players.slap': 'Slap', 'players.kick': 'Kick', 'bans.view': 'See and give bans', 'bans.temp': 'Timed bans', 'bans.offline': 'Ban offline', 'esx.view': 'See money and items', 'tools.noclip': 'Noclip', 'tools.godmode': 'God mode', 'tools.vehicles': 'Spawn, fix, delete cars', 'server.announce': 'Announcements', 'server.cleanup': 'Clear cars', 'bans.perm': 'Permanent bans', 'bans.edit': 'Edit bans, clear warnings', 'bans.remove': 'Unban', 'esx.money': 'Change money', 'esx.items': 'Give and take items', 'esx.job': 'Set jobs', 'players.identifiers': 'See identifiers', 'server.world': 'Time, weather, traffic', 'server.bringall': 'Bring everyone', 'server.resources': 'Start, stop, restart resources', 'audit.view': 'Economy page', 'access.manage': 'Give staff groups', 'reports.handle': 'Handle reports' };
 VIEWS.access = async page => {
   const sr = await call('access.staff');
   const st = sr.data || { players: [], ranks: [], myLevel: 0, perms: {}, order: [] };
@@ -566,7 +568,7 @@ function alertCard(d) {
 }
 function announce(d) {
   const box = $('#announce');
-  box.innerHTML = `<div class="ann"><div class="lbl"><i class="fa-solid fa-bullhorn"></i>Announcement</div><p>${esc(d.text)}</p><small>${esc(d.by)}, Euphoric staff</small></div>`;
+  box.innerHTML = `<div class="ann"><div class="lbl"><i class="fa-solid fa-bullhorn"></i>Announcement</div><p>${esc(d.text)}</p><small>${esc(d.by)}, ${esc((S.data && S.data.serverName) || 'city')} staff</small></div>`;
   clearTimeout(announce.t);
   announce.t = setTimeout(() => { const a = $('.ann', box); if (a) { a.classList.add('out'); setTimeout(() => { box.innerHTML = ''; }, 300); } }, 11000);
 }

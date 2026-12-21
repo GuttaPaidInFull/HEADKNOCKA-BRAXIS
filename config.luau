@@ -1,6 +1,14 @@
--- Braxis for Euphoric RP on FasterMP. `restart HEADKNOCKA-BRAXIS` after a change.
+-- Braxis settings. `restart HEADKNOCKA-BRAXIS` after a change.
 
 Config = {
+	serverName = "the city", -- your server's name, in ban messages, notices and the Overview
+
+	-- "auto": XEL when xel_core runs, otherwise standalone (FasterMP only). "none": always standalone.
+	-- Standalone keeps staff ranks itself (standaloneGroups below) and leaves out money, items and jobs.
+	framework = "auto",
+
+	commands = { "ssm", "admin", "braxis" }, -- each opens the panel (the Home key too)
+
 	theme = "crimson", -- the panel's look until a staff member picks one: "crimson", "command" or "mono"
 	maxPlayers = 100, -- shown on the Overview only (server.toml max_players)
 
@@ -12,7 +20,7 @@ Config = {
 	-- Resources the panel never stops (restart still works).
 	protected = { "HEADKNOCKA-BRAXIS", "xel_core", "xel_character", "xel_chat", "xel_id", "chat", "voice" },
 
-	-- What each XEL staff group may do in the panel. A group has everything of the groups before it.
+	-- What each staff group (XEL's, or standaloneGroups) may do in the panel. A group has everything of the groups before it.
 	-- The server's own admins (admins.txt) and the group "owner" have all of it. A permission can also be
 	-- given one by one in xel_core/config/permissions.luau as "braxis.<name>" (e.g. "braxis.bans.perm").
 	ranks = {
@@ -40,4 +48,13 @@ Config = {
 	-- commands, everything in Braxis). Given when the group is set and when they join.
 	-- Server admin can run code on the server (F9 > code): keep this to the people you trust most.
 	serverAdminGroups = { "owner" },
+
+	-- Standalone only: the staff ranks Braxis keeps itself (given on the Access page). `group` names
+	-- match `ranks` and `order` above; a higher level outranks a lower one.
+	standaloneGroups = {
+		{ group = "helper", label = "Helper", level = 10 },
+		{ group = "mod", label = "Moderator", level = 20 },
+		{ group = "admin", label = "Admin", level = 30 },
+		{ group = "owner", label = "Owner", level = 100 },
+	},
 }

@@ -65,6 +65,36 @@ local function runTool(r)
 	r.data.run = nil
 end
 
+-- Standalone (no framework): what the server asks this game to do to its own player.
+net.on("braxis:fw", function(op, a)
+	if op == "tp" and type(a) == "table" and tonumber(a.x) then
+		pcall(teleport.to, a.x, a.y, a.z, true, { direct = true })
+	elseif op == "revive" then
+		pcall(health.revive)
+	elseif op == "heal" then
+		pcall(health.set, 100000)
+	elseif op == "freeze" then
+		pcall(ped.set, { frozen = a == true })
+		pcall(ui.notify, a == true and "Staff froze you." or "Staff let you go.", 3000)
+	elseif op == "repair" then
+		local ok, done, why = pcall(car.repair)
+		if ok and done == false and why then
+			pcall(ui.notify, "Repair: " .. tostring(why), 3000)
+		end
+	end
+end)
+
+-- An action another resource asked for (HEADKNOCKA-REPORTS): do its part here and say how it went.
+net.on("braxis:ran", function(r)
+	if type(r) ~= "table" then
+		return
+	end
+	runTool(r)
+	if r.message then
+		pcall(ui.notify, (r.ok and "" or "Braxis: ") .. tostring(r.message), 4000)
+	end
+end)
+
 net.on("braxis:reply", function(id, result)
 	local cb = waiting[id]
 	if not cb then

@@ -1,4 +1,4 @@
--- Braxis · HEADKNOCKA staff panel for Euphoric RP on FasterMP (build 196, XEL 1.0).
+-- Braxis · HEADKNOCKA staff panel for FasterMP. With XEL 1.0 or standalone (framework.luau).
 -- /ssm, /admin and /braxis open it. Everything the page asks comes here as "braxis:call" and is checked
 -- again on this side: the page only asks. XEL is reached through its SDK (xel.luau) and, for what only the
 -- core can do (its staff commands, freeze, rank order, jobs and items), through xel_core's provide("braxis").
@@ -10,7 +10,7 @@ local ALL_PERMS = {
 	"server.announce", "server.cleanup", "server.resources", "server.world", "server.bringall",
 	"esx.view", "esx.money", "esx.items", "esx.job",
 	"tools.noclip", "tools.godmode", "tools.teleport", "tools.vehicles",
-	"logs.view", "audit.view", "access.manage",
+	"logs.view", "audit.view", "access.manage", "reports.handle",
 }
 
 local startedAt = os.time()
@@ -105,7 +105,7 @@ end
 -- Who may do what
 ---------------------------------------------------------------------------
 local function groupLevel(name)
-	local g = XEL.shared and XEL.shared.groups and XEL.shared.groups[name]
+	local g = FW.groups()[name]
 	return g and g.level or 0
 end
 
@@ -122,7 +122,7 @@ local function rankLabel(src)
 	if not x then
 		return is_admin(src) and "Server admin" or nil
 	end
-	local g = XEL.shared and XEL.shared.groups and XEL.shared.groups[x.group]
+	local g = FW.groups()[x.group]
 	if x.group == "user" or not g then
 		return is_admin(src) and "Server admin" or nil
 	end
@@ -161,6 +161,9 @@ end
 
 -- xel_core's way in (server/euphoric.luau). Never waits.
 local function core(op, src, args)
+	if not FW.xel() then
+		return FW.core(op, src, args)
+	end
 	local ok, a, b = pcall(call, "xel_core", "braxis", src, op, args or {})
 	if not ok then
 		return nil, tostring(a)
@@ -219,7 +222,7 @@ end
 
 local function banText(b)
 	local length = b.expires == 0 and "permanently" or ("until " .. os.date("!%b %d %Y %I:%M %p UTC", b.expires))
-	return "You are banned from Euphoric RP " .. length .. ". Reason: " .. (b.reason or "none") .. " (ban #" .. b.id .. ")"
+	return "You are banned from " .. Config.serverName .. " " .. length .. ". Reason: " .. (b.reason or "none") .. " (ban #" .. b.id .. ")"
 end
 
 local function addBan(src, name, ids, reason, hours, sourceTag)
@@ -321,6 +324,7 @@ end
 -- What the page can ask: name -> {perm, fn(src, args) -> ok, message, data}
 ---------------------------------------------------------------------------
 local H = {}
+local extraFor -- other resources' player buttons (set below, with addPlayerAction)
 local function register(name, perm, fn)
 	H[name] = { perm = perm, fn = fn }
 end
@@ -409,9 +413,10 @@ register("players.detail", "players.view", function(src, args)
 		frozen = core("frozen", src, { target = t }) == true,
 		warnings = key and (warns[key] or {}) or {}, notes = key and (notes[key] or {}) or {}, flags = {},
 		ids = may(src, "players.identifiers") and idsOf(t) or nil,
+		extra = extraFor(src),
 		account = p.name,
 	}
-	if x and may(src, "esx.view") then
+	if x and not x.standalone and may(src, "esx.view") then
 		local accounts = {}
 		for _, a in ipairs({ { "cash", "Cash" }, { "bank", "Bank" }, { "dirty", "Marked bills" } }) do
 			table.insert(accounts, { name = a[1], label = a[2], money = x.money and x.money[a[1]] or 0 })
@@ -1059,7 +1064,7 @@ register("access.serverAdmin", "access.manage", function(src, args)
 	end
 	execute((on and "admin add #" or "admin remove #") .. t)
 	log(src, on and "made server admin" or "took server admin from", targetLabel(t))
-	notice(t, on and "You're now a server admin on Euphoric RP." or "Your server admin was removed.")
+	notice(t, on and "You're now a server admin on " .. Config.serverName .. "." or "Your server admin was removed.")
 	return true, on and "Server admin given. It's saved in admins.txt." or "Server admin removed."
 end)
 
@@ -1205,7 +1210,7 @@ local function openFor(src)
 	end
 	net.emit(src, "braxis:open", {
 		me = { id = src, name = nameOf(src), rank = rankLabel(src) or "Staff" },
-		perms = permsOf(src), theme = Config.theme, durations = Config.durations,
+		perms = permsOf(src), theme = Config.theme, serverName = Config.serverName, framework = FW.name(), durations = Config.durations,
 		warnLimit = Config.warnings.limit, radii = { 25, 50, 100, 250, 500 },
 		reports = (function()
 			local ok, c = pcall(call, "HEADKNOCKA-REPORTS", "counts")
@@ -1215,30 +1220,27 @@ local function openFor(src)
 	return true
 end
 
-for _, name in ipairs({ "ssm", "admin", "braxis" }) do
-	XEL.registerCommand(name, {
-		help = "Open Braxis, the staff panel",
-		allowUnloaded = true,
-		playersOnly = true,
-	}, function(ctx)
-		if not openFor(ctx.source) then
-			ctx.reply("You are not staff.")
+for _, name in ipairs(Config.commands or { "ssm", "admin", "braxis" }) do
+	register_command(name, function(src)
+		if src == 0 then
+			return
 		end
-	end)
+		if not openFor(src) then
+			notice(src, "You are not staff.")
+		end
+	end, { help = "Open Braxis, the staff panel" })
 end
 
 -- /noclip: the same noclip as the Tools page, for staff with tools.noclip.
-XEL.registerCommand("noclip", {
-	help = "Staff: noclip on or off (W A S D, Space up, Ctrl down, Shift faster)",
-	allowUnloaded = true,
-	playersOnly = true,
-}, function(ctx)
-	local src = ctx.source
+register_command("noclip", function(src)
+	if src == 0 then
+		return
+	end
 	if not may(src, "tools.noclip") then
-		return ctx.reply("You can't use noclip.")
+		return notice(src, "You can't use noclip.")
 	end
 	net.emit(src, "braxis:noclip")
-end)
+end, { help = "Staff: noclip on or off (W A S D, Space up, Ctrl down, Shift faster)" })
 
 net.limit("braxis:noclipped", 10, 5000)
 net.on("braxis:noclipped", function(src, on)
@@ -1281,6 +1283,80 @@ provide("isBanned", function(identifier)
 end)
 provide("can", function(src, perm)
 	return may(tonumber(src) or -1, tostring(perm))
+end)
+
+-- Other resources' buttons on a player's page. A resource adds one with
+--   call("HEADKNOCKA-BRAXIS", "addPlayerAction", "my-resource", { id = "jail", label = "Jail", icon = "fa-lock", perm = "players.kick" })
+-- and provides "braxisAction": provide("braxisAction", function(staff, id, target) return true, "Jailed." end).
+-- Braxis checks the permission (perm, default "panel"), logs it, and shows the answer to the staff member.
+local extra = {} -- "resource:id" -> {res, id, label, icon, perm}
+provide("addPlayerAction", function(res, a)
+	if type(res) ~= "string" or type(a) ~= "table" or type(a.id) ~= "string" or type(a.label) ~= "string" then
+		return false, "addPlayerAction(resource, {id, label, icon?, perm?})"
+	end
+	extra[res .. ":" .. a.id] = {
+		res = res, id = a.id, label = a.label:sub(1, 24),
+		icon = type(a.icon) == "string" and a.icon:match("^fa%-[%w%-]+$") and a.icon or "fa-puzzle-piece",
+		perm = type(a.perm) == "string" and a.perm or "panel",
+	}
+	return true
+end)
+provide("removePlayerAction", function(res, id)
+	extra[tostring(res) .. ":" .. tostring(id)] = nil
+	return true
+end)
+
+extraFor = function(src)
+	local out = {}
+	for key, a in pairs(extra) do
+		if may(src, a.perm) then
+			table.insert(out, { key = key, label = a.label, icon = a.icon })
+		end
+	end
+	table.sort(out, function(a, b) return a.label < b.label end)
+	return out
+end
+
+register("players.extra", "panel", function(src, args)
+	local a = extra[tostring(args.key)]
+	local t = tonumber(args.target)
+	if not a or not may(src, a.perm) then
+		return false, "That button is gone."
+	end
+	if not t or not plat(t) then
+		return false, "They left."
+	end
+	local ok, okv, message = pcall(call, a.res, "braxisAction", src, a.id, t)
+	if not ok or okv == nil then
+		return false, a.res .. " didn't answer (" .. tostring(message or okv) .. ")."
+	end
+	log(src, a.label:lower(), targetLabel(t))
+	return okv == true, message
+end)
+
+-- A panel action as staff member `src`, for HEADKNOCKA-REPORTS's player buttons: the same checks and
+-- staff log as the panel. Runs just after this call; its answer reaches the staff member as a notice.
+provide("run", function(src, name, args)
+	src = tonumber(src)
+	local h = H[tostring(name)]
+	if not src or not h then
+		return false, "Unknown request."
+	end
+	if not may(src, "panel") or (h.perm and not may(src, h.perm)) then
+		return false, "You don't have access to that."
+	end
+	args = type(args) == "table" and args or {}
+	set_timeout(0, function()
+		XEL.thread(function()
+			local ok, okv, message, data = pcall(h.fn, src, args)
+			if not ok then
+				print("[braxis] " .. tostring(name) .. " failed: " .. tostring(okv))
+				okv, message = false, "Something went wrong. It's in the server log."
+			end
+			net.emit(src, "braxis:ran", { ok = okv == true, message = message, data = data })
+		end)
+	end)
+	return true
 end)
 
 ---------------------------------------------------------------------------
@@ -1369,6 +1445,14 @@ XEL.on("ready", function()
 		settle(x)
 	end
 end)
+-- Standalone: no XEL events, so look at each player as they join.
+on("player_joined", function(p)
+	set_timeout(3000, function()
+		if p and plat(p.id) and not FW.xel() then
+			settle(XEL.getPlayer(p.id))
+		end
+	end)
+end)
 
 -- /claimowner: once, ever. The first XEL admin (or server admin) to type it becomes the city's
 -- owner: XEL owner group + FasterMP server admin, kept for their account on every join.
@@ -1399,6 +1483,6 @@ register_command("claimowner", function(src)
 		pcall(store.set, "ownerClaimed", { by = ids[1], name = x.fullname, at = os.time() })
 		settle(x)
 		log(src, "claimed the city as owner", targetLabel(src))
-		notice(src, "You're the owner of Euphoric RP: XEL owner group and server admin, on every join.")
+		notice(src, "You're the owner of " .. Config.serverName .. ": owner group and server admin, on every join.")
 	end)
 end, { help = "Once: the first admin to type it becomes the city's owner", usage = "/claimowner" })
