@@ -1,6 +1,6 @@
 # HEADKNOCKA-BRAXIS
 
-Braxis is a full staff panel for [FasterMP](https://github.com/traidy2222/FasterMP) servers. It runs on its own,
+Braxis is a full staff panel for roleplay servers. It runs on its own,
 or with the [XEL framework](https://github.com/xel-framework/xel) 1.0 for the character parts (money, items, jobs).
 Three themes (Crimson, Command, Mono), a clean modern look, and every action checked on the server.
 
@@ -13,7 +13,7 @@ Free and open source (AGPL-3.0). Made by HEADKNOCKA Scripts for Euphoric RP.
 
 ## What you need
 
-- A FasterMP server. Nothing in FasterMP itself is changed: Braxis only uses FasterMP's documented script API.
+- A server. Nothing in the server itself is changed: Braxis only uses the documented script API.
 - Optional: XEL 1.0. Without it Braxis runs standalone (below).
 - Optional: [HEADKNOCKA-REPORTS](https://github.com/GuttaPaidInFull/HEADKNOCKA-REPORTS). Braxis has its own reports; with HEADKNOCKA-REPORTS it uses that one instead.
 
@@ -36,7 +36,7 @@ put under Braxis there without touching the rest.
 | | With XEL | Standalone |
 |---|---|---|
 | Staff ranks | XEL's groups | Braxis keeps them (`standaloneGroups`), given on the Access page |
-| Go to, bring, send back, revive, heal, freeze | XEL | In the player's own game (FasterMP API) |
+| Go to, bring, send back, revive, heal, freeze | XEL | In the player's own game (script API) |
 | Bans, warnings, notes, logs, kick, spectate, noclip, god mode, server tools | yes | yes |
 | Money, items, jobs, Economy page | yes | off |
 | Spawn and delete cars | yes | off (repair works) |
@@ -84,7 +84,7 @@ and `call("HEADKNOCKA-BRAXIS", "run", src, "players.heal", { target = id })` run
 - **Bans:** search, show expired, edit, unban, ban someone offline (players seen recently).
 - **Economy:** XEL's money journal for one online player, by account.
 - **Tools:** noclip, god mode, to waypoint, to coords, back, copy coords, revive me, spawn/repair/delete a car, clear cars around you, announcement.
-- **Server:** resources (restart, stop, start again; FasterMP lists only those with commands, type any other name), the world (time, weather, traffic, people on foot), bring everyone.
+- **Server:** resources (restart, stop, start again; the server lists only those with commands, type any other name), the world (time, weather, traffic, people on foot), bring everyone.
 - **Logs:** every staff action, searchable.
 - **Access:** give staff groups (XEL's, or Braxis's own standalone); what each group can do.
 
@@ -94,19 +94,19 @@ By staff group (XEL's, or `standaloneGroups` without XEL): helper, then mod, the
 ## How it works
 - The page asks the server (`braxis:call`) and the server checks every request again.
 - With XEL, what only XEL's core can do comes through `provide("braxis")` in `xel_core/server/braxis.luau` (install step 4): XEL's own staff commands (freeze, car, repair, dv), jobs, groups and items, and the rank check. A request there runs XEL's command with XEL's own permission check, and its answer comes as an XEL notice.
-- Bans are this resource's own list (store.json), checked as a player connects (`player_connecting`) and again when they join. A ban covers their FasterMP license and their Fluxer account if they have one. FasterMP gives no hardware tokens, so there is no PC ban.
+- Bans are this resource's own list (store.json), checked as a player connects (`player_connecting`) and again when they join. A ban covers their player license and their Fluxer account if they have one. The server gives no hardware tokens, so there is no PC ban.
 - Warnings: 3 in 7 days kicks them (`config.luau`). Warnings, notes, the seen list and the log are in store.json too.
-- Spectate is FasterMP's own `/spectate`, for the server's admins only. `/spectate` alone stops it.
+- Spectate is the server's own `/spectate`, for the server's admins only. `/spectate` alone stops it.
 - God mode also tells the server's god-mode check (`anticheat.exempt`) to leave staff alone.
 
-## Not on FasterMP
-The FiveM version's anticheat side (backdoor scan, script vault, menu traps, detections), screenshots, voice mute,
-invisibility and PC bans. FasterMP's sandbox has no file access, no screenshots and no hardware IDs.
+## Not included
+The older version's anticheat side (backdoor scan, script vault, menu traps, detections), screenshots, voice mute,
+invisibility and PC bans. The script sandbox has no file access, no screenshots and no hardware IDs.
 
 ## Moving players and admins (1.1.0)
 
-- `/goto <id>`, `/bring <id>`, `/sendback [id]` (also `/return`): staff with `players.teleport`. They replace FasterMP's moderation `/goto` and `/bring` (which only sent an invitation). `/sendback` with no id sends you back where you were before your last /goto.
-- Access page: "Give a staff group" sets XEL groups (helper, mod, admin, owner). Server admins also get a "Server admin (FasterMP)" card that adds or removes a player in admins.txt.
+- `/goto <id>`, `/bring <id>`, `/sendback [id]` (also `/return`): staff with `players.teleport`. They replace the server's moderation `/goto` and `/bring` (which only sent an invitation). `/sendback` with no id sends you back where you were before your last /goto.
+- Access page: "Give a staff group" sets XEL groups (helper, mod, admin, owner). Server admins also get a "Server admin" card that adds or removes a player in admins.txt.
 
 ## Licence
 
